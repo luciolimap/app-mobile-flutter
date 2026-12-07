@@ -1,24 +1,26 @@
-# Orbytis — Desafio Técnico Mobile: Mini App de Inspeção de Campo
+# Orbytis Mobile Technical Assessment: Field Inspection Mini App
+
+**English** · [Português](README.pt-BR.md)
 
 [![CI](https://github.com/luciolimap/app-mobile-flutter/actions/workflows/ci.yml/badge.svg)](https://github.com/luciolimap/app-mobile-flutter/actions/workflows/ci.yml)
 
-App Flutter (Android) para um técnico de campo: login, lista de ordens de
-serviço, formulário de inspeção (texto + foto + GPS), persistência local
-com fila de sincronização e histórico com status.
+A Flutter (Android) app for a field technician: sign-in, a list of work orders, an
+inspection form (text, photo and GPS), local persistence with a sync queue, and a
+history with status.
 
-## Estrutura do repositório
+## Repository structure
 
 ```
 .
-├── DESAFIO_CANDIDATO.md   # enunciado original
-├── CONTRATO_API.md        # contrato da API mock
-├── mock-api/              # API mock (Node/Express) fornecida no desafio
-└── mobile/                # app Flutter
+├── DESAFIO_CANDIDATO.md   # original assessment brief (in Portuguese)
+├── CONTRATO_API.md        # mock API contract (in Portuguese)
+├── mock-api/              # mock API (Node/Express) provided with the assessment
+└── mobile/                # Flutter app
 ```
 
-## Como rodar
+## Running it
 
-### 1. Subir a API mock
+### 1. Start the mock API
 
 ```bash
 cd mock-api
@@ -26,14 +28,14 @@ npm install
 npm start
 ```
 
-Sobe em `http://localhost:3000`. Credenciais de teste:
+It runs on `http://localhost:3000`. Test credentials:
 
-| E-mail                     | Senha      |
+| Email                      | Password   |
 |-----------------------------|------------|
 | `tecnico@orbytis.com.br`    | `123456`   |
 | `admin@orbytis.com.br`      | `admin123` |
 
-### 2. Rodar o app
+### 2. Run the app
 
 ```bash
 cd mobile
@@ -41,168 +43,182 @@ flutter pub get
 flutter run
 ```
 
-A base URL da API está fixa em `lib/core/api/api_client.dart`
-(`kApiBaseUrl`). Por padrão aponta para `http://127.0.0.1:3000` (o
-`localhost` do próprio dispositivo), pensado para **dispositivo físico**
-com:
+The API base URL is hard-coded in `lib/core/api/api_client.dart`
+(`kApiBaseUrl`). By default it points to `http://127.0.0.1:3000` (the
+device's own `localhost`), intended for a **physical device** with:
 
 ```bash
 adb reverse tcp:3000 tcp:3000
 ```
 
-Esse comando encaminha o `localhost:3000` do celular para o
-`localhost:3000` da máquina, através da própria conexão ADB (USB ou
-sem fio) — funciona mesmo quando o roteador isola tráfego entre Wi-Fi
-e cabo (isolamento de AP), que foi o caso aqui durante os testes.
+This command forwards the phone's `localhost:3000` to the computer's
+`localhost:3000` over the ADB connection itself (USB or wireless). It
+works even when the router isolates traffic between Wi-Fi and cable
+(AP isolation), which was the case during testing.
 
-Se for testar no **emulador Android** em vez de dispositivo físico,
-troque `kApiBaseUrl` para `http://10.0.2.2:3000` (o alias que o
-emulador usa para acessar o `localhost` do host).
+To test on the **Android emulator** instead of a physical device,
+change `kApiBaseUrl` to `http://10.0.2.2:3000` (the alias the emulator
+uses to reach the host's `localhost`).
 
-## Arquitetura
+## Architecture
 
 ```
 lib/
   core/
-    api/          # Dio client com interceptor de auth + normalização de erros
-    database/     # Drift (SQLite): cache de OS + fila de inspeções
-    storage/      # flutter_secure_storage (token JWT)
+    api/          # Dio client with an auth interceptor + error normalisation
+    database/     # Drift (SQLite): work order cache + inspection queue
+    storage/      # flutter_secure_storage (JWT token)
     services/     # ConnectivityService, LocationService
   features/
-    auth/         # login, guarda de sessão, logout
-    work_orders/  # lista de OS (cache-first + refresh da API)
-    inspection/   # formulário de inspeção (foto, GPS, rascunho/conclusão)
-    sync/         # SyncService — fila de sincronização
-    history/      # histórico local + filtro + retry
-  app.dart         # injeção de dependências + MaterialApp
-  home_shell.dart  # navegação (Ordens de Serviço / Histórico) pós-login
+    auth/         # sign-in, session guard, sign-out
+    work_orders/  # work order list (cache-first + API refresh)
+    inspection/   # inspection form (photo, GPS, draft/completion)
+    sync/         # SyncService: sync queue
+    history/      # local history + filter + retry
+  app.dart         # dependency injection + MaterialApp
+  home_shell.dart  # post-login navigation (Work Orders / History)
   main.dart
 ```
 
-**Gerenciamento de estado — BLoC (`flutter_bloc`).** Cada feature tem seu
-bloc isolado; a UI só reage a `state` e dispara `event`s, sem lógica de
-negócio nos widgets.
+**State management: BLoC (`flutter_bloc`).** Each feature has its own
+isolated bloc; the UI only reacts to `state` and dispatches `event`s,
+with no business logic in the widgets.
 
-**Persistência local — Drift.** Banco SQLite type-safe, com duas tabelas:
-`work_order_cache` (cópia local da lista de OS, permite ver a lista
-offline) e `inspections` (a fila de sincronização propriamente dita).
-Escolhido em vez de `sqflite` puro por dar consulta tipada e *streams*
-reativos (`watch()`), o que elimina a necessidade de gerenciar
-`setState`/refresh manual — a UI de histórico e a lista de OS já são
-atualizadas automaticamente quando o banco muda.
+**Local persistence: Drift.** A type-safe SQLite database with two tables:
+`work_order_cache` (a local copy of the work order list, so it can be
+viewed offline) and `inspections` (the sync queue itself). Chosen over
+plain `sqflite` for typed queries and reactive streams (`watch()`), which
+remove the need to manage `setState` or manual refreshes: the history
+screen and the work order list update automatically whenever the
+database changes.
 
-**HTTP — Dio.** Interceptor único injeta o `Authorization: Bearer <token>`
-em toda rota exceto `/auth/login`; erros são normalizados em
-`ApiException` (com distinção de erro de rede vs. erro do servidor vs.
-erros de validação por campo).
+**HTTP: Dio.** A single interceptor adds `Authorization: Bearer <token>`
+to every route except `/auth/login`; errors are normalised into an
+`ApiException`, distinguishing network errors, server errors and
+field-level validation errors.
 
-**Token — `flutter_secure_storage`.** Persistido de forma criptografada;
-`AuthGate` (em `app.dart`) bloqueia todo o app até existir uma sessão
-válida — sem token, a única tela acessível é o login.
+**Token: `flutter_secure_storage`.** Stored encrypted. `AuthGate` (in
+`app.dart`) blocks the whole app until a valid session exists; without a
+token, the only reachable screen is sign-in.
 
-## Fila de sincronização
+## Sync queue
 
-Cada inspeção nasce localmente com um `clientId` (UUID gerado no
-device) e um `status`:
+Each inspection is created locally with a `clientId` (a UUID generated
+on the device) and a `status`:
 
-- `draft` — rascunho; **nunca** é enviado à API.
-- `pending` — pronta para sincronizar.
-- `synced` — confirmada pelo servidor (guarda o `serverId` retornado).
-- `failed` — a última tentativa falhou (mensagem de erro legível salva
-  junto).
+- `draft`: a draft; it is **never** sent to the API.
+- `pending`: ready to sync.
+- `synced`: confirmed by the server (stores the returned `serverId`).
+- `failed`: the last attempt failed (a readable error message is stored
+  with it).
 
-Fluxo:
+Flow:
 
-1. Ao tocar **"Concluir inspeção"**, o registro é salvo como `pending` e
-   o app tenta sincronizar imediatamente (`SyncService.syncAll`).
-2. Se não houver conexão, a tentativa falha normalmente e o item vira
-   `failed` — mas ele continua elegível para novas tentativas.
-3. `SyncService` escuta `connectivity_plus`: toda vez que a conectividade
-   volta, ele automaticamente reprocessa **todos** os itens `pending`
-   **e** `failed`.
-4. A tela de Histórico tem um botão de sync manual (ícone de refresh no
-   topo) e um botão **"Tentar novamente"** por item `failed`.
-5. Reenvio sempre reutiliza o mesmo `clientId` — o mock trata isso como
-   idempotente (retorna o registro já existente em vez de duplicar), e
-   o app faz o mesmo request de sempre, então nunca duplica no servidor.
+1. When the user taps **"Concluir inspeção"** (Complete inspection), the
+   record is saved as `pending` and the app tries to sync immediately
+   (`SyncService.syncAll`).
+2. Without a connection, the attempt fails as normal and the item becomes
+   `failed`, but it stays eligible for further attempts.
+3. `SyncService` listens to `connectivity_plus`: whenever connectivity
+   returns, it automatically reprocesses **all** `pending` **and**
+   `failed` items.
+4. The History screen has a manual sync button (the refresh icon at the
+   top) and a **"Tentar novamente"** (Try again) button for each
+   `failed` item.
+5. Resending always reuses the same `clientId`. The mock treats this as
+   idempotent (it returns the existing record instead of creating a
+   duplicate), and the app sends the same request every time, so
+   nothing is ever duplicated on the server.
 
-O envio é `multipart/form-data` (campo `photo` com o arquivo), conforme
-o contrato preferencial da API.
+Submissions use `multipart/form-data` (a `photo` field with the file), as
+in the API's preferred contract.
 
-## Testes
+## Tests
 
 ```bash
 cd mobile
 flutter test
 ```
 
-32 testes de BLoC/serviço/widget cobrindo o que mais pesa na avaliação:
+32 BLoC, service and widget tests covering what matters most in the
+assessment:
 
-- **`SyncService`** (`test/features/sync/sync_service_test.dart`): sucesso
-  marca `synced` com `serverId`; falha marca `failed` com a mensagem de
-  erro; rascunhos nunca são enviados; um item `failed` volta a ser
-  tentado no próximo `syncAll()`; `retry(id)` afeta só o item alvo.
-- **`InspectionFormBloc`**: validação de "Concluir inspeção" (observação
-  ≥ mínimo do schema, foto obrigatória, localização obrigatória), "Salvar
-  rascunho" sem essas exigências, o alerta de geofence, e a aplicação do
-  form-schema dinâmico (labels/opções/mínimo de caracteres).
-- **`AuthBloc`**: restauração de sessão, login (sucesso/falha), logout.
-- **`HistoryBloc`**: carregamento a partir do banco local, filtro por
-  status, sync manual e retry disparando o `SyncService` corretamente.
-- **`WorkOrdersBloc`**: refresh bem-sucedido, falha com cache vazio,
-  e o comportamento cache-first (mantém os itens já cacheados na tela
-  quando um refresh subsequente falha — ex. ficou offline).
-- **Widget tests da lista de OS**: os quatro estados de UI (carregando,
-  erro com retry, vazio, lista preenchida com os rótulos em pt-BR).
+- **`SyncService`** (`test/features/sync/sync_service_test.dart`):
+  success marks the item `synced` with its `serverId`; failure marks it
+  `failed` with the error message; drafts are never sent; a `failed`
+  item is retried on the next `syncAll()`; `retry(id)` only affects the
+  target item.
+- **`InspectionFormBloc`**: validation for "Complete inspection" (note at
+  least the schema minimum, photo required, location required), "Save
+  draft" without those requirements, the geofence warning, and applying
+  the dynamic form schema (labels, options, minimum character count).
+- **`AuthBloc`**: session restore, sign-in (success and failure),
+  sign-out.
+- **`HistoryBloc`**: loading from the local database, filtering by
+  status, and manual sync and retry triggering `SyncService` correctly.
+- **`WorkOrdersBloc`**: successful refresh, failure with an empty cache,
+  and the cache-first behaviour (keeping cached items on screen when a
+  later refresh fails, for example when the device goes offline).
+- **Widget tests for the work order list**: the four UI states (loading,
+  error with retry, empty, and a populated list with pt-BR labels).
 
 ### CI
 
-`.github/workflows/ci.yml` roda `flutter analyze` + `flutter test` a
-cada push/PR na `master`. Não precisa do mock-api nem de emulador — os
-32 testes são puramente unitários/BLoC (banco Drift em memória, `ApiClient`
-mockado com `mocktail`).
+`.github/workflows/ci.yml` runs `flutter analyze` + `flutter test` on
+every push and pull request to `master`. It needs neither the mock API
+nor an emulator: the 32 tests are pure unit and BLoC tests (in-memory
+Drift database, `ApiClient` mocked with `mocktail`).
 
-## Outras funcionalidades implementadas
+## Other features implemented
 
-- **Geofence**: ao capturar a localização no formulário de inspeção, o
-  app calcula a distância até o ponto da OS (`Geolocator.distanceBetween`)
-  e exibe um aviso (não bloqueia o envio) se estiver a mais de 200 m.
-- **Dark mode**: `ThemeMode.system` — segue o tema do aparelho
-  automaticamente, com fundo de maior contraste no escuro para uso
-  outdoor.
-- **Formulário dinâmico via `form-schema`**: o formulário de inspeção
-  busca `GET /work-orders/:id/form-schema` e usa os rótulos, o mínimo
-  de caracteres da observação e as opções de condição vindos da API,
-  em vez de fixos no código. A busca nunca bloqueia o formulário — se
-  falhar (ex. offline), os valores padrão de hoje continuam valendo
-  sem nenhuma diferença visível. `condition` continua opcional na UI
-  mesmo o schema marcando como obrigatório, porque o contrato de
-  `POST /inspections` trata esse campo como opcional.
-- **Continuar rascunho**: a tela da OS lista as inspeções locais já
-  feitas para ela, com um botão para reabrir e editar um rascunho em
-  vez de sempre criar um registro novo.
-- **CI**: GitHub Actions rodando `flutter analyze` + `flutter test` em
-  todo push/PR (veja a seção Testes).
+- **Geofence**: when the location is captured in the inspection form, the
+  app calculates the distance to the work order's location
+  (`Geolocator.distanceBetween`) and shows a warning, without blocking
+  submission, if it is more than 200 m away.
+- **Dark mode**: `ThemeMode.system` follows the device theme
+  automatically, with a higher-contrast dark background for outdoor use.
+- **Dynamic form via `form-schema`**: the inspection form calls
+  `GET /work-orders/:id/form-schema` and uses the labels, minimum note
+  length and condition options returned by the API instead of
+  hard-coded values. The request never blocks the form: if it fails (for
+  example, offline), the current defaults apply with no visible
+  difference. `condition` remains optional in the UI even when the
+  schema marks it as required, because the `POST /inspections` contract
+  treats the field as optional.
+- **Resume a draft**: the work order screen lists the local inspections
+  already made for it, with a button to reopen and edit a draft instead
+  of always creating a new record.
+- **CI**: GitHub Actions runs `flutter analyze` + `flutter test` on every
+  push and pull request (see Tests).
 
-## O que ficou pendente / o que faria com mais tempo
+## What was left out, and what I would do with more time
 
-O desafio pede, explicitamente, fluxo completo e bem estruturado em vez
-de muita feature pela metade. Priorizei nessa ordem: (1) 100% do escopo
-obrigatório com testes, (2) os itens de escopo desejável/opcional mais
-alinhados ao perfil da vaga — BLoC, geofence, dark mode, form-schema
-dinâmico, CI. Dois itens do escopo desejável ficaram fora por decisão
-consciente, não por falta de tempo:
+The brief explicitly asks for a complete, well-structured flow rather
+than many half-finished features. I prioritised in this order: (1) 100%
+of the mandatory scope, with tests; (2) the desirable and optional items
+most aligned with the role: BLoC, geofence, dark mode, dynamic form
+schema and CI. A few items were left out or simplified as conscious
+decisions, not for lack of time:
 
-- **Sem Freezed/codegen de modelos**: `User` e `WorkOrder` são classes
-  simples com `fromJson`/`Equatable`. Evita um segundo gerador de
-  código concorrendo com o do Drift e mantém o build previsível — troca
-  direta, sem custo de robustez pro escopo obrigatório.
-- **Sem `go_router`**: `Navigator` padrão + um `AuthGate` simples que
-  troca entre `LoginPage` e `HomeShell` conforme o `AuthBloc` cobre o
-  requisito de bloqueio de rota sem token com bem menos configuração
-  do que um router declarativo.
-- **Fila de sync trata falha de rede e erro de validação do servidor
-  da mesma forma** (`failed`, reprocessado automaticamente no próximo
-  `syncAll()` ou ao reconectar). Decisão deliberada: garante que nada
-  se perde e tudo é retentado, ao custo de não diferenciar a causa raiz
-  na UI — dá pra refinar isso mantendo o mesmo modelo de dados.
+- **No Freezed or model code generation**: `User` and `WorkOrder` are
+  plain classes with `fromJson`/`Equatable`. This avoids a second code
+  generator competing with Drift's and keeps the build predictable, a
+  straightforward trade-off with no loss of robustness for the
+  mandatory scope.
+- **No `go_router`**: the standard `Navigator` plus a simple `AuthGate`,
+  which switches between `LoginPage` and `HomeShell` based on
+  `AuthBloc`, covers the requirement to block routes without a token
+  with far less configuration than a declarative router.
+- **The sync queue treats network failures and server validation errors
+  the same way** (`failed`, reprocessed automatically on the next
+  `syncAll()` or on reconnection). This is deliberate: it guarantees
+  that nothing is lost and everything is retried, at the cost of not
+  showing the root cause in the UI. It can be refined while keeping the
+  same data model.
+
+## Licence
+
+The app code is released under the MIT licence; see [LICENSE](LICENSE).
+The assessment brief (`DESAFIO_CANDIDATO.md`), the API contract
+(`CONTRATO_API.md`) and the mock API (`mock-api/`) were provided by
+Orbytis as part of the assessment and are not covered by this licence.
